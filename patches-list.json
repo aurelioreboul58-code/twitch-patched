@@ -452,6 +452,42 @@
       "options": []
     },
     {
+      "name": "Twitch viewing limit",
+      "description": "Limits Twitch viewing to weekends with progressively reduced playback after 30 minutes.",
+      "default": true,
+      "category": null,
+      "dependencies": [
+        "BytecodePatch"
+      ],
+      "compatiblePackages": [
+        {
+          "packageName": "tv.twitch.android.app",
+          "name": "Twitch",
+          "description": null,
+          "apkFileType": "APKM",
+          "appIconColor": "#9146FF",
+          "signatures": null,
+          "targets": [
+            {
+              "version": "31.9.0_BETA",
+              "versionCodes": null,
+              "isExperimental": true,
+              "minSdk": null,
+              "description": "Latest Twitch beta. ARM64 build verification."
+            },
+            {
+              "version": "31.8.0",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": null,
+              "description": "Latest stable Twitch release. ARM64 build verification."
+            }
+          ]
+        }
+      ],
+      "options": []
+    },
+    {
       "name": "UI settings",
       "description": "Customizes player controls, channel actions, extensions, Hype Trains, leaderboards and fullscreen system bars.",
       "default": true,
