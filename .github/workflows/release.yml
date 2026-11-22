@@ -80,11 +80,14 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Publish metadata for Morphe
-        if: steps.release.outputs.new_release_published == 'true'
+        if: always() && github.event_name != 'pull_request' && vars.PATCH_RELEASES_ENABLED == 'true' && inputs.recover_tag == ''
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          RELEASE_TAG: v${{ steps.release.outputs.new_release_version }}
-        run: gh release upload "$RELEASE_TAG" patches-bundle.json --clobber
+        run: |
+          version="$(jq -r .version patches-bundle.json)"
+          test -n "$version" && test "$version" != null
+          gh release view "v$version" --repo "$GITHUB_REPOSITORY" > /dev/null
+          gh release upload "v$version" patches-bundle.json --clobber
 
       - name: Prepare recovered prerelease
         if: inputs.recover_tag != '' && vars.PATCH_RELEASES_ENABLED == 'true'

@@ -109,18 +109,6 @@
         "successCommentCondition": false,
         "failCommentCondition": false
       }
-    ],
-    [
-      "@cleyrop-org/semantic-release-backmerge",
-      {
-        "backmergeBranches": [
-          {
-            "from": "main",
-            "to": "dev"
-          }
-        ],
-        "clearWorkspace": true
-      }
     ]
   ]
 }
