@@ -1,3 +1,9 @@
+## [1.0.1](https://github.com/aurelioreboul58-code/twitch-patched/compare/v1.0.0...v1.0.1) (2026-11-22)
+
+### Bug Fixes
+
+* publish Morphe release metadata ([2234b34](https://github.com/aurelioreboul58-code/twitch-patched/commit/2234b34e88228bbb20a602f24684371819d5a949))
+
 ## 1.0.0 (2026-11-22)
 
 ### Bug Fixes
