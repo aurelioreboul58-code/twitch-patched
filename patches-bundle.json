@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-11-22T11:58:24",
-  "description": "## [1.0.2](https://github.com/aurelioreboul58-code/twitch-patched/compare/v1.0.1...v1.0.2) (2026-11-22)\n\n### Bug Fixes\n\n* publish Morphe metadata without dev backmerge ([e6369b6](https://github.com/aurelioreboul58-code/twitch-patched/commit/e6369b68bf71c06f5a81870ba28fbadf637909ae))",
-  "download_url": "https://github.com/aurelioreboul58-code/twitch-patched/releases/download/v1.0.2/patches-1.0.2.mpp",
+  "created_at": "2026-12-01T21:56:07",
+  "description": "## [1.1.0](https://github.com/aurelioreboul58-code/twitch-patched/compare/v1.0.2...v1.1.0) (2026-12-01)\n\n### Features\n\n* earn Twitch viewing from phone-off reports ([45062a2](https://github.com/aurelioreboul58-code/twitch-patched/commit/45062a26f12c5a970e212a1c2c4b4d6d5311fa50))",
+  "download_url": "https://github.com/aurelioreboul58-code/twitch-patched/releases/download/v1.1.0/patches-1.1.0.mpp",
   "signature_download_url": "",
-  "version": "1.0.2"
+  "version": "1.1.0"
 }

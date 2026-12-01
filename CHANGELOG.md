@@ -1,3 +1,9 @@
+## [1.1.0](https://github.com/aurelioreboul58-code/twitch-patched/compare/v1.0.2...v1.1.0) (2026-12-01)
+
+### Features
+
+* earn Twitch viewing from phone-off reports ([45062a2](https://github.com/aurelioreboul58-code/twitch-patched/commit/45062a26f12c5a970e212a1c2c4b4d6d5311fa50))
+
 ## [1.0.2](https://github.com/aurelioreboul58-code/twitch-patched/compare/v1.0.1...v1.0.2) (2026-11-22)
 
 ### Bug Fixes
