@@ -5,19 +5,21 @@ import android.content.SharedPreferences;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
-import android.util.Log;
 import android.widget.Toast;
 import com.amazonaws.ivs.player.MediaPlayer;
-import com.amazonaws.ivs.player.Quality;
 import dev.twitchpatches.extension.settings.PatchSettings;
 import java.lang.ref.WeakReference;
 import java.time.LocalDate;
-import java.time.LocalDateTime;
+import java.time.ZoneId;
+import java.util.HashSet;
 import java.util.Set;
 
+/** Permanent Twitch guard whose actual stream playback time is earned through phone-off periods. */
 public final class ProductivityRuntime {
-    private static final String TAG = "TwitchProductivity";
     private static final long TICK_MS = 1_000L;
+    private static final long MAX_TICK_ELAPSED_MS = 2_000L;
+    private static final long FIVE_MINUTES_MS = 5L * 60L * 1_000L;
+    private static final ZoneId PARIS = ZoneId.of("Europe/Paris");
     private static volatile ProductivityRuntime instance;
 
     private final Application application;
@@ -26,13 +28,13 @@ public final class ProductivityRuntime {
     private WeakReference<MediaPlayer> player = new WeakReference<>(null);
     private boolean enabled;
     private boolean playing;
-    private long watchedMillis;
+    private boolean appVisible;
+    private long remainingMillis;
     private long lastElapsed;
-    private String watchedDay;
-    private ViewingPolicy.Stage appliedStage = ViewingPolicy.Stage.ALLOWED;
-    private boolean changedQuality;
-    private boolean qualityWasAuto;
-    private String qualityBeforePolicy;
+    private String quotaDay;
+    private Set<String> grantedPeriods = new HashSet<>();
+    private boolean warningSent;
+    private boolean quotaFinishedAnnounced;
 
     private final Runnable ticker = new Runnable() {
         @Override public void run() {
@@ -48,14 +50,15 @@ public final class ProductivityRuntime {
         this.application = application;
         preferences = application.getSharedPreferences("twitch_patches_productivity", 0);
         enabled = preferences.getBoolean("enabled", false);
-        watchedDay = preferences.getString("watched_day", LocalDate.now().toString());
-        watchedMillis = Math.max(0L, preferences.getLong("watched_ms", 0L));
+        quotaDay = preferences.getString("quota_day", "");
+        loadForToday();
     }
 
     public static synchronized void initialize(Application application) {
         if (instance != null) return;
         instance = new ProductivityRuntime(application);
         PatchSettings.register(new ProductivitySetting());
+        ProductivityWall.initialize(application);
     }
 
     public static void state(MediaPlayer player, boolean isPlaying) {
@@ -73,27 +76,60 @@ public final class ProductivityRuntime {
         return runtime != null && runtime.enabled;
     }
 
+    static boolean shouldBlockApplication() {
+        ProductivityRuntime runtime = instance;
+        if (runtime == null || !runtime.enabled) return false;
+        synchronized (runtime) {
+            runtime.loadForToday();
+            return runtime.remainingMillis <= 0;
+        }
+    }
+
     static void activate() {
         ProductivityRuntime runtime = instance;
         if (runtime == null || runtime.enabled) return;
         synchronized (runtime) {
             runtime.enabled = true;
-            runtime.preferences.edit().putBoolean("enabled", true).putBoolean("locked", true).apply();
-            runtime.lastElapsed = SystemClock.elapsedRealtime();
-            runtime.update(runtime.lastElapsed);
+            runtime.loadForToday();
+            runtime.preferences.edit().putBoolean("enabled", true).putBoolean("locked", true).commit();
         }
+        ProductivityWall.refreshAll();
+    }
+
+    static void appVisibilityChanged(boolean visible) {
+        ProductivityRuntime runtime = instance;
+        if (runtime == null) return;
+        synchronized (runtime) {
+            runtime.appVisible = visible;
+            runtime.lastElapsed = 0L;
+        }
+    }
+
+    static boolean grantQuota(String periodId, long creditMillis) {
+        ProductivityRuntime runtime = instance;
+        if (runtime == null || !runtime.enabled || periodId == null || periodId.isEmpty() || creditMillis <= 0) return false;
+        synchronized (runtime) {
+            runtime.loadForToday();
+            if (!runtime.grantedPeriods.add(periodId)) return false;
+            runtime.remainingMillis += creditMillis;
+            if (runtime.remainingMillis > FIVE_MINUTES_MS) {
+                runtime.warningSent = false;
+                runtime.quotaFinishedAnnounced = false;
+            }
+            runtime.persist(true);
+        }
+        ProductivityWall.refreshAll();
+        return true;
     }
 
     private synchronized void observe(MediaPlayer next, boolean isPlaying) {
         if (!enabled || next == null) return;
         long now = SystemClock.elapsedRealtime();
         updateElapsed(now);
-        MediaPlayer current = player.get();
-        if (current != next) clearQualityMemory();
         player = new WeakReference<>(next);
         playing = isPlaying;
         lastElapsed = now;
-        apply(now);
+        apply();
         scheduleTick();
     }
 
@@ -103,53 +139,58 @@ public final class ProductivityRuntime {
         player.clear();
         playing = false;
         lastElapsed = 0L;
-        clearQualityMemory();
         main.removeCallbacks(ticker);
     }
 
     private void update(long now) {
         updateElapsed(now);
-        apply(now);
+        apply();
     }
 
     private void updateElapsed(long now) {
-        resetForNewDay();
-        if (playing && lastElapsed > 0L && now > lastElapsed) {
-            watchedMillis += now - lastElapsed;
-            persistUsage();
+        loadForToday();
+        if (playing && appVisible && lastElapsed > 0L && now > lastElapsed && remainingMillis > 0) {
+            long elapsed = Math.min(MAX_TICK_ELAPSED_MS, now - lastElapsed);
+            remainingMillis = Math.max(0, remainingMillis - elapsed);
+            if (remainingMillis > 0 && remainingMillis <= FIVE_MINUTES_MS && !warningSent) {
+                warningSent = true;
+                main.post(() -> Toast.makeText(application, "Il reste cinq minutes de visionnage Twitch", Toast.LENGTH_LONG).show());
+            }
+            persist(false);
         }
         lastElapsed = now;
     }
 
-    private void resetForNewDay() {
-        String today = LocalDate.now().toString();
-        if (today.equals(watchedDay)) return;
-        watchedDay = today;
-        watchedMillis = 0L;
-        persistUsage();
+    private void loadForToday() {
+        String today = LocalDate.now(PARIS).toString();
+        if (today.equals(quotaDay)) return;
+        quotaDay = today;
+        remainingMillis = 0L;
+        warningSent = false;
+        quotaFinishedAnnounced = false;
+        grantedPeriods = new HashSet<>();
+        if (today.equals(preferences.getString("quota_day", ""))) {
+            remainingMillis = Math.max(0L, preferences.getLong("quota_remaining_ms", 0L));
+            Set<String> stored = preferences.getStringSet("quota_granted_periods", Set.of());
+            grantedPeriods = stored == null ? new HashSet<>() : new HashSet<>(stored);
+            warningSent = preferences.getBoolean("quota_warning_sent", false);
+        } else {
+            persist(true);
+        }
     }
 
-    private void apply(long now) {
-        ViewingPolicy.Stage stage = ViewingPolicy.stage(LocalDateTime.now(), watchedMillis);
-        ViewingPolicy.Stage previous = appliedStage;
-        appliedStage = stage;
+    private void apply() {
+        if (remainingMillis > 0) return;
         MediaPlayer active = player.get();
-        if (active == null) return;
-        if (stage != previous) announce(stage);
-        try {
-            if (stage == ViewingPolicy.Stage.STOPPED) {
-                active.pause();
-                playing = false;
-                main.removeCallbacks(ticker);
-            } else if (stage == ViewingPolicy.Stage.AUDIO_ONLY) {
-                forceQuality(active, audioOnly(active));
-            } else if (stage == ViewingPolicy.Stage.LOWEST_VIDEO) {
-                forceQuality(active, lowestVideo(active));
-            } else {
-                restoreQuality(active);
-            }
-        } catch (RuntimeException error) {
-            Log.w(TAG, "Could not apply viewing limit", error);
+        if (active != null) {
+            active.pause();
+            playing = false;
+            main.removeCallbacks(ticker);
+        }
+        ProductivityWall.refreshAll();
+        if (!quotaFinishedAnnounced) {
+            quotaFinishedAnnounced = true;
+            main.post(() -> Toast.makeText(application, "Le quota de visionnage Twitch est terminé", Toast.LENGTH_LONG).show());
         }
     }
 
@@ -158,81 +199,13 @@ public final class ProductivityRuntime {
         if (enabled && playing) main.postDelayed(ticker, TICK_MS);
     }
 
-    private void forceQuality(MediaPlayer active, Quality target) {
-        if (target == null) return;
-        rememberQuality(active);
-        Quality current = active.getQuality();
-        if (active.isAutoQualityMode() || current == null || !target.getName().equals(current.getName())) {
-            active.setAutoQualityMode(false);
-            active.setQuality(target);
-        }
-    }
-
-    private void rememberQuality(MediaPlayer active) {
-        if (changedQuality) return;
-        changedQuality = true;
-        qualityWasAuto = active.isAutoQualityMode();
-        Quality quality = active.getQuality();
-        qualityBeforePolicy = quality == null ? null : quality.getName();
-    }
-
-    private void restoreQuality(MediaPlayer active) {
-        if (!changedQuality) return;
-        if (qualityWasAuto || qualityBeforePolicy == null) {
-            active.setAutoQualityMode(true);
-        } else {
-            Quality original = named(active.getQualities(), qualityBeforePolicy);
-            if (original == null) active.setAutoQualityMode(true);
-            else active.setQuality(original);
-        }
-        clearQualityMemory();
-    }
-
-    private void clearQualityMemory() {
-        changedQuality = false;
-        qualityWasAuto = false;
-        qualityBeforePolicy = null;
-    }
-
-    private static Quality lowestVideo(MediaPlayer player) {
-        Quality best = null;
-        Set<Quality> qualities = player.getQualities();
-        if (qualities == null) return null;
-        for (Quality quality : qualities) {
-            if (quality == null || isAudioOnly(quality)) continue;
-            if (best == null || quality.getBitrate() < best.getBitrate() ||
-                    (quality.getBitrate() == best.getBitrate() && quality.getHeight() < best.getHeight())) best = quality;
-        }
-        return best;
-    }
-
-    private static Quality audioOnly(MediaPlayer player) {
-        Set<Quality> qualities = player.getQualities();
-        if (qualities == null) return null;
-        for (Quality quality : qualities) if (quality != null && isAudioOnly(quality)) return quality;
-        return null;
-    }
-
-    private static boolean isAudioOnly(Quality quality) {
-        return "audio_only".equals(quality.getName()) || (quality.getWidth() == 0 && quality.getHeight() == 0);
-    }
-
-    private static Quality named(Set<Quality> qualities, String name) {
-        if (qualities == null || name == null) return null;
-        for (Quality quality : qualities) if (quality != null && name.equals(quality.getName())) return quality;
-        return null;
-    }
-
-    private void persistUsage() {
-        preferences.edit().putString("watched_day", watchedDay).putLong("watched_ms", watchedMillis).apply();
-    }
-
-    private void announce(ViewingPolicy.Stage stage) {
-        String text;
-        if (stage == ViewingPolicy.Stage.LOWEST_VIDEO) text = "30 minutes : qualité vidéo minimale";
-        else if (stage == ViewingPolicy.Stage.AUDIO_ONLY) text = "35 minutes : audio uniquement";
-        else if (stage == ViewingPolicy.Stage.STOPPED) text = "Twitch n’est pas disponible pour le moment";
-        else return;
-        main.post(() -> Toast.makeText(application, text, Toast.LENGTH_LONG).show());
+    private void persist(boolean synchronous) {
+        SharedPreferences.Editor editor = preferences.edit()
+                .putString("quota_day", quotaDay)
+                .putLong("quota_remaining_ms", remainingMillis)
+                .putStringSet("quota_granted_periods", new HashSet<>(grantedPeriods))
+                .putBoolean("quota_warning_sent", warningSent);
+        if (synchronous) editor.commit();
+        else editor.apply();
     }
 }
