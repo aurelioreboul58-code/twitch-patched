@@ -1,3 +1,9 @@
+## [1.2.0](https://github.com/aurelioreboul58-code/twitch-patched/compare/v1.1.0...v1.2.0) (2026-12-23)
+
+### Features
+
+* replace phone-off gate with progressive weekday/weekend guard ([4e8bd05](https://github.com/aurelioreboul58-code/twitch-patched/commit/4e8bd0517179061884c09bd2010309a7a232e668))
+
 ## [1.1.0](https://github.com/aurelioreboul58-code/twitch-patched/compare/v1.0.2...v1.1.0) (2026-12-01)
 
 ### Features
