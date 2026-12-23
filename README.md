@@ -24,7 +24,7 @@ Patch settings include search, emote provider controls and UI customization. Gro
 | Show deleted messages | Keeps deleted and moderated messages readable in native and React Native chat. |
 | UI settings | Controls player buttons, channel actions, extensions, Hype Trains, leaderboards and fullscreen system bars. |
 | Block client-requested ads | Blocks native player ad requests. Restart Twitch after changing this setting. |
-| Twitch viewing limit | Adds an optional, permanent productivity guard: Twitch playback is available only at weekends, stops overnight, and progressively reduces playback after 30 minutes of daily viewing. |
+| Twitch viewing limit | Adds an optional, permanent weekday/weekend productivity guard with gradual desaturation, delays between streams, audio-only mode (30m weekdays, 90m weekends), and browse-only playback cutoff (60m weekdays, 120m weekends, and 23:00-07:00). |
 | Playback diagnostics | Records playlist metadata and playback counters for troubleshooting. |
 | Inspect Twitch APK | Reports the APK package, version and DEX class count without modifying the app. |
 

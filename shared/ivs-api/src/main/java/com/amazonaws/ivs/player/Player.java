@@ -8,6 +8,7 @@ public interface Player {
     Quality getQuality();
     boolean isAutoQualityMode();
     void pause();
+    void play();
     void setAutoQualityMode(boolean enabled);
     void setQuality(Quality quality);
 }
