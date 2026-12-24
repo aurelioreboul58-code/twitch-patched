@@ -2,7 +2,7 @@ name: Sync and publish Twitch Productivity
 
 on:
   schedule:
-    - cron: '17 */6 * * *'
+    - cron: '17 4 * * *'
   workflow_dispatch:
 
 concurrency:
@@ -35,16 +35,23 @@ jobs:
           fi
 
       - name: Merge the upstream update
+        id: merge
         if: steps.upstream.outputs.changed == 'true'
         run: |
           git config user.name 'Twitch Productivity sync'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git merge --no-ff upstream/main -m 'chore: Sync upstream Twitch patches'
-          git commit --allow-empty -m 'build(Needs bump): synchronize upstream Twitch patches'
-          git push origin HEAD:main
+          if git merge --no-ff upstream/main -m 'chore: Sync upstream Twitch patches'; then
+            git commit --allow-empty -m 'build(Needs bump): synchronize upstream Twitch patches'
+            git push origin HEAD:main
+            echo 'merged=true' >> "$GITHUB_OUTPUT"
+          else
+            git merge --abort || true
+            echo '::notice::Upstream Twitch patches have conflicts that require a manual sync; skipping automatic merge.'
+            echo 'merged=false' >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Publish the updated patch bundle
-        if: steps.upstream.outputs.changed == 'true'
+        if: steps.merge.outputs.merged == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh workflow run release.yml --repo "$GITHUB_REPOSITORY" --ref main
